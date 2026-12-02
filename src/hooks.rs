@@ -1,7 +1,10 @@
 use crate::config::Config;
 use std::process::Command;
 
-fn run_ssh(host: &str, remote_command: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn run_ssh(
+    host: &str,
+    remote_command: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let status = Command::new("ssh").arg(host).arg(remote_command).status()?;
 
     if !status.success() {
@@ -18,7 +21,11 @@ fn run_hook(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let remote_command = match ssh_auth_sock {
         Some(sock) => {
-            format!("SSH_AUTH_SOCK={} {}", sock, command,)
+            format!(
+                "SSH_AUTH_SOCK='{}' {}",
+                sock.replace('\'', "'\"'\"'"),
+                command
+            )
         }
 
         None => command.to_string(),
@@ -56,17 +63,7 @@ pub fn show_post_deploy_hooks(
             .get_hook(hook_name)
             .ok_or_else(|| format!("unknown hook: {hook_name}"))?;
 
-        let remote_command = match hook.ssh_auth_sock.as_deref() {
-            Some(sock) => {
-                format!("SSH_AUTH_SOCK={} {}", sock, hook.command,)
-            }
-
-            None => hook.command.clone(),
-        };
-
-        println!("Post-deploy hook: {hook_name}");
-
-        println!("  ssh {} '{}'", hook.host, remote_command,);
+        println!("Post-deploy hook: {hook_name} (SSH host: {})", hook.host);
     }
 
     Ok(())

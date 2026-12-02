@@ -15,7 +15,9 @@ pub fn remove_stack(stack: &str) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn wait_for_stack_removed(stack: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn wait_for_stack_removed(
+    stack: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let timeout = Duration::from_secs(STACK_REMOVE_TIMEOUT_SECS);
     let poll = Duration::from_millis(STACK_REMOVE_POLL_MILLIS);
     let started = std::time::Instant::now();
@@ -35,7 +37,8 @@ fn wait_for_stack_removed(stack: &str) -> Result<(), Box<dyn std::error::Error>>
         let stacks = String::from_utf8(stack_output.stdout)?;
         let stack_exists = stacks.lines().any(|name| name == stack);
 
-        let network_filter = format!("label=com.docker.stack.namespace={stack}");
+        let network_filter =
+            format!("label=com.docker.stack.namespace={stack}");
 
         let network_output = Command::new("docker")
             .args([
@@ -60,9 +63,10 @@ fn wait_for_stack_removed(stack: &str) -> Result<(), Box<dyn std::error::Error>>
         }
 
         if started.elapsed() >= timeout {
-            return Err(
-                format!("timed out waiting for stack '{stack}' resources to be removed").into(),
-            );
+            return Err(format!(
+                "timed out waiting for stack '{stack}' resources to be removed"
+            )
+            .into());
         }
 
         thread::sleep(poll);
@@ -150,7 +154,9 @@ pub fn list_swarm() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
-pub fn validate_compose_file(compose: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn validate_compose_file(
+    compose: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(compose);
 
     if !path.is_file() {
@@ -165,8 +171,6 @@ pub fn show_deploy_command(
     compose: &str,
     env: &HashMap<String, String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    validate_compose_file(compose)?;
-
     if !env.is_empty() {
         println!("Environment:");
 

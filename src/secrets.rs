@@ -37,11 +37,19 @@ pub fn load_age_secrets(
     identity_file: &Path,
 ) -> Result<HashMap<String, String>, Box<dyn std::error::Error>> {
     if !secrets_file.is_file() {
-        return Err(format!("AGE secrets file not found: {}", secrets_file.display()).into());
+        return Err(format!(
+            "AGE secrets file not found: {}",
+            secrets_file.display()
+        )
+        .into());
     }
 
     if !identity_file.is_file() {
-        return Err(format!("AGE identity file not found: {}", identity_file.display()).into());
+        return Err(format!(
+            "AGE identity file not found: {}",
+            identity_file.display()
+        )
+        .into());
     }
 
     let output = Command::new("age")
@@ -57,6 +65,10 @@ pub fn load_age_secrets(
 
     let plaintext = String::from_utf8(output.stdout)?;
 
+    Ok(parse_secrets(&plaintext))
+}
+
+fn parse_secrets(plaintext: &str) -> HashMap<String, String> {
     let mut secrets = HashMap::new();
 
     for line in plaintext.lines() {
@@ -72,8 +84,25 @@ pub fn load_age_secrets(
             continue;
         };
 
-        secrets.insert(name.trim().to_string(), value.trim().to_string());
+        let name = name.trim();
+        let value = value.trim();
+        if name.is_empty() {
+            continue;
+        }
+        let value = if value.len() >= 2
+            && ((value.starts_with('"') && value.ends_with('"'))
+                || (value.starts_with('\'') && value.ends_with('\'')))
+        {
+            &value[1..value.len() - 1]
+        } else {
+            value
+        };
+        secrets.insert(name.to_string(), value.to_string());
     }
 
-    Ok(secrets)
+    secrets
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/secrets.rs"]
+mod tests;

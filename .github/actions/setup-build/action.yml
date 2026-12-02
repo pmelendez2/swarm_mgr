@@ -1,0 +1,107 @@
+name: Setup Rust build environment
+description: Configure Linux builds and optional Cargo caching
+
+inputs:
+  enable-cache:
+    description: Enable dependency and compilation caching
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Configure Rust toolchain
+      shell: bash
+      run: |
+        rustup toolchain install 1.97.1 --profile minimal \
+          --component rustfmt --component clippy
+
+        rustup override set 1.97.1
+
+        rustup target add \
+          x86_64-unknown-linux-gnu \
+          aarch64-unknown-linux-gnu
+
+        rustc --version
+        cargo --version
+
+    - name: Restore Cargo cache
+      if: inputs.enable-cache == 'true'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      with:
+        shared-key: linux-amd64-arm64-v1
+        cache-targets: 'true'
+        cache-bin: 'false'
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+
+    - name: Install missing system prerequisites
+      shell: bash
+      run: |
+        packages=()
+
+        if ! command -v aarch64-linux-gnu-gcc >/dev/null; then
+          packages+=(gcc-aarch64-linux-gnu)
+        fi
+
+        if ! dpkg-query -W -f='${Status}' libc6-dev-arm64-cross \
+            2>/dev/null | grep -qx 'install ok installed'; then
+          packages+=(libc6-dev-arm64-cross)
+        fi
+
+        if ! command -v shellcheck >/dev/null; then
+          packages+=(shellcheck)
+        fi
+
+        if (( ${#packages[@]} > 0 )); then
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            "${packages[@]}"
+        else
+          echo "System prerequisites already installed"
+        fi
+
+        aarch64-linux-gnu-gcc --version
+        shellcheck --version
+
+    - name: Verify ARM64 cross-linking
+      shell: bash
+      run: |
+        for object in Scrt1.o crti.o crtn.o; do
+          resolved=$(aarch64-linux-gnu-gcc -print-file-name="$object")
+
+          if [[ ! -f "$resolved" ]]; then
+            echo "ERROR: Missing ARM64 startup object: $object"
+            exit 1
+          fi
+
+          echo "PASS: $object"
+        done
+
+        workdir=$(mktemp -d)
+        trap 'rm -rf -- "$workdir"' EXIT
+
+        printf 'int main(void) { return 0; }\n' \
+          > "$workdir/check.c"
+
+        aarch64-linux-gnu-gcc \
+          "$workdir/check.c" \
+          -o "$workdir/check"
+
+        readelf -h "$workdir/check"
+
+        readelf -h "$workdir/check" | grep -q 'AArch64'
+
+        echo "PASS: ARM64 cross-linking"
+
+
+    - name: Install precompiled cargo-audit
+      uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
+      with:
+        tool: cargo-audit@0.22.2
+
+    - name: Verify security tool version
+      shell: bash
+      run: |
+        cargo audit --version
+        test "$(cargo audit --version | awk '{print $2}')" = \
+          "0.22.2"

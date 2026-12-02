@@ -1,0 +1,70 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Classify changes
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT" == pull_request ]]; then
+            python3 scripts/ci-change-plan.py --base "$BASE" --head "$HEAD" \
+              --github-output "$GITHUB_OUTPUT"
+            git diff --check "$(git merge-base "$BASE" "$HEAD")" "$HEAD"
+          else
+            echo plan=full >> "$GITHUB_OUTPUT"
+            git show --check --format=oneline HEAD
+          fi
+      - name: Publication and documentation checks
+        run: |
+          bash scripts/check-publication.sh
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 scripts/check-doc-release.py
+          docker run --rm -v "$PWD:/repo:ro" -w /repo \
+            rhysd/actionlint:1.7.7 -color
+      - name: Setup build environment
+        if: steps.plan.outputs.plan != 'docs'
+        uses: ./.github/actions/setup-build
+        with:
+          enable-cache: 'true'
+
+      - name: Shell script lint
+        if: steps.plan.outputs.plan != 'docs'
+        run: |
+          shellcheck --severity=error \
+            scripts/*.sh .githooks/pre-push
+      - name: Verify application
+        if: steps.plan.outputs.plan != 'docs'
+        run: bash scripts/verify.sh
+
+      - name: Build AMD64 and ARM64
+        if: steps.plan.outputs.plan != 'docs'
+        run: bash scripts/build.sh all
+
+      - name: Create release packages
+        if: steps.plan.outputs.plan != 'docs'
+        run: bash scripts/package-release.sh
+
+      - name: Verify release packages
+        if: steps.plan.outputs.plan != 'docs'
+        run: |
+          python3 scripts/check-package.py
+          cd dist
+          sha256sum -c ./*.sha256
+
+      - name: Test installation lifecycle
+        if: steps.plan.outputs.plan != 'docs'
+        run: bash tests/test_install_lifecycle.sh
