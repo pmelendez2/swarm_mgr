@@ -17,17 +17,12 @@ jobs:
         id: plan
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          if [[ "$EVENT" == pull_request ]]; then
-            python3 scripts/ci-change-plan.py --base "$BASE" --head "$HEAD" \
-              --github-output "$GITHUB_OUTPUT"
-            git diff --check "$(git merge-base "$BASE" "$HEAD")" "$HEAD"
-          else
-            echo plan=full >> "$GITHUB_OUTPUT"
-            git show --check --format=oneline HEAD
-          fi
+          python3 scripts/ci-change-plan.py --event "$EVENT" \
+            --base "$BASE" --head "$HEAD" --check-whitespace \
+            --github-output "$GITHUB_OUTPUT"
       - name: Publication and documentation checks
         run: |
           bash scripts/check-publication.sh

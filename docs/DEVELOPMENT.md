@@ -29,7 +29,8 @@ Static tests check Markdown sections, links and anchors, CLI options, package
 naming, embedded TOML and current version references. Executable tests use
 synthetic configurations and simulated external programs, never production
 stacks. CI runs static checks for documentation-only changes and full checks
-for application or infrastructure changes. Main and release runs are full.
+for application or infrastructure changes on pull requests and main pushes.
+Release runs always perform full clean verification.
 
 ## Version management
 
@@ -60,10 +61,13 @@ for AMD64 and ARM64 builds.
 
 - Successful main branch builds populate the shared cache.
 - Pull requests may restore the cache but do not update it.
-- Documentation-only pull requests skip build environment setup,
-  application compilation and release packaging.
+- Documentation-only pull requests and main pushes skip build environment
+  setup, application compilation and release packaging.
+- Main pushes compare the previous and new commit directly. Pull requests
+  compare the merge base with the PR head. Missing, invalid or non-ancestor
+  push ranges default to full CI; empty changes also default to full CI.
 - Release workflows disable compilation caching to verify clean
   builds independently of previous CI results.
 
 The required `isolated` check must pass for both full and
-documentation-only pull requests.
+documentation-only pull requests and main pushes.
