@@ -9,7 +9,7 @@
 
 Be kind. Have empathy. Follow the Golden Rule.
 
-This project follows the No Code of Conduct approach, as in Energy Ingest.
+This project follows the No Code of Conduct approach.
 Contributions are welcome from anyone and are evaluated on their technical
 merits. Respect other contributors and focus on the work.
 
