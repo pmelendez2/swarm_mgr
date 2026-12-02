@@ -1,0 +1,204 @@
+# -------------------------------------------------------------------
+# swarm_mgr example configuration
+#
+# Copy this file to a private location such as:
+#
+#   ~/.config/swarm_mgr/swarm.toml
+#
+# Replace every example value with values appropriate for your
+# environment.
+#
+# Do NOT put secret values in this TOML file.
+# Secret values should remain in the AGE-encrypted secrets file.
+# -------------------------------------------------------------------
+
+
+# -------------------------------------------------------------------
+# AGE secret configuration
+# -------------------------------------------------------------------
+
+[secrets]
+
+# Path to the AGE-encrypted file containing shell-style variables.
+#
+# Example decrypted contents:
+#
+#   export EXAMPLE_PASSWORD="some-secret-value"
+#   export API_TOKEN="another-secret-value"
+#
+# The encrypted file itself is safe to store locally, but should not
+# be committed to this repository.
+age_file = "/opt/example/.config/swarm_mgr/swarm_secrets.age"
+
+
+# Directory containing AGE private identity files.
+#
+# swarm_mgr combines this directory with the resolved identity name
+# and identity_suffix below.
+identity_dir = "/opt/example/.ssh/keys"
+
+
+# Filename suffix appended to the resolved local identity name.
+#
+# For example:
+#
+#   local hostname: manager1
+#   resolved name:  manager1
+#   suffix:         _example_internal_age
+#
+# produces:
+#
+#   /opt/example/.ssh/keys/manager1_example_internal_age
+identity_suffix = "_example_internal_age"
+
+
+# -------------------------------------------------------------------
+# Optional hostname-to-AGE-identity mapping
+#
+# Key:
+#   Actual hostname returned by the local machine.
+#
+# Value:
+#   Base name used when constructing the AGE identity filename.
+#
+# This is useful when the machine hostname and AGE key filename do
+# not match exactly.
+# -------------------------------------------------------------------
+
+[secrets.identity_names]
+
+# Hostname "manager1" uses:
+#
+#   manager1_example_internal_age
+manager1 = "manager1"
+
+# Hostname "manager2" uses:
+#
+#   manager2-w_example_internal_age
+manager2 = "manager2-w"
+
+
+# -------------------------------------------------------------------
+# Stack: example1
+# -------------------------------------------------------------------
+
+[stacks.example1]
+
+# Logical host associated with this stack.
+#
+# This is used by swarm_mgr for configuration/display.
+# If your compose.yml uses a variable such as ${EXAMPLE_HOST} for a
+# Swarm placement constraint, define that separately in the env
+# section below.
+host = "swarm-worker-1"
+
+
+# Full path to the Docker Swarm compose file used by:
+#
+#   docker stack deploy -c <compose> <stack>
+compose = "/srv/swarm/example1/compose.yml"
+
+
+# Optional list of hook names to run after a successful deployment.
+#
+# Each name must correspond to a [hooks.<name>] section below.
+post_deploy = ["example_hook"]
+
+
+# -------------------------------------------------------------------
+# Non-secret environment variables for example1
+#
+# These values are passed to the "docker stack deploy" process so
+# Docker Compose-style ${VARIABLE} substitutions can be resolved.
+#
+# Do NOT put passwords, tokens, or other secrets here.
+# -------------------------------------------------------------------
+
+[stacks.example1.env]
+
+# Example:
+# compose.yml could contain:
+#
+#   placement:
+#     constraints:
+#       - 'node.hostname == ${EXAMPLE_HOST}'
+EXAMPLE_HOST = "swarm-worker-1"
+
+
+# Example timezone variable used by a compose.yml:
+#
+#   environment:
+#     TZ: "${TZ}"
+TZ = "America/Los_Angeles"
+
+
+# -------------------------------------------------------------------
+# Stack: example2
+# -------------------------------------------------------------------
+
+[stacks.example2]
+
+host = "swarm-worker-2"
+compose = "/srv/swarm/example2/compose.yml"
+
+
+# Names of encrypted variables required by this stack.
+#
+# These names must exist in the decrypted AGE file.
+#
+# Example AGE plaintext:
+#
+#   export EXAMPLE_PASSWORD="secret-value"
+#
+# swarm_mgr decrypts the AGE file in memory and copies only the
+# requested variable into this stack's deployment environment.
+#
+# Do NOT put the secret value here.
+secrets = ["EXAMPLE_PASSWORD"]
+
+
+# -------------------------------------------------------------------
+# Non-secret environment variables for example2
+# -------------------------------------------------------------------
+
+[stacks.example2.env]
+
+# Example service identifier used by compose.yml as:
+#
+#   ${EXAMPLE_SERVICE}
+EXAMPLE_SERVICE = "example2"
+
+
+# Environment values are strings.
+#
+# Even numeric-looking values should normally be quoted because they
+# are passed to Docker as environment-variable strings.
+EXAMPLE_PORT = "1234"
+
+
+# -------------------------------------------------------------------
+# Post-deploy hook
+# -------------------------------------------------------------------
+
+[hooks.example_hook]
+
+# Host where the hook command should be executed over SSH.
+#
+# This can be a short hostname or FQDN resolvable from the machine
+# running swarm_mgr.
+host = "remote-host.example.internal"
+
+
+# Command executed on the remote host after the stack deployment
+# succeeds.
+command = "/opt/example/scripts/example-hook.sh"
+
+
+# Optional SSH_AUTH_SOCK value to set on the remote host before
+# running the command.
+#
+# Use this when the remote script needs access to an already-running
+# SSH agent, for example when that script performs another SSH hop.
+#
+# Omit this line entirely if the hook does not need an SSH agent.
+ssh_auth_sock = "/opt/example/.ssh/ssh_auth_sock"
