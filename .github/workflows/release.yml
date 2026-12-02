@@ -1,0 +1,60 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify release target
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(cat release/VERSION)"
+          git merge-base --is-ancestor HEAD origin/main
+          bash scripts/check-publication.sh
+      - name: Setup clean build environment
+        uses: ./.github/actions/setup-build
+        with:
+          enable-cache: 'false'
+
+      - name: Shell script lint
+        run: |
+          shellcheck --severity=error \
+            scripts/*.sh .githooks/pre-push
+      - run: bash scripts/verify.sh
+      - run: bash scripts/build.sh all
+      - run: bash scripts/package-release.sh
+      - name: Verify release packages
+        run: |
+          python3 scripts/check-package.py
+          cd dist
+          sha256sum -c ./*.sha256
+
+      - name: Test installation lifecycle
+        run: bash tests/test_install_lifecycle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/*
+  publish:
+    needs: build
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --draft --notes-file "docs/releases/$(cat release/VERSION).md"
