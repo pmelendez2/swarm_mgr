@@ -71,3 +71,14 @@ for AMD64 and ARM64 builds.
 
 The required `isolated` check must pass for both full and
 documentation-only pull requests and main pushes.
+
+### Classification fallback
+
+When the change range cannot be resolved or classified,
+CI defaults to full verification.
+
+This includes missing previous commits, invalid commit
+references and empty change ranges.
+
+Release workflows always perform full uncached verification,
+independent of the documentation-only classification.
