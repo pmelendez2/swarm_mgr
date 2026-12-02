@@ -52,3 +52,18 @@ verification and explicit PUBLISH confirmation. Review the dependency license
 inventory; generated notices do not replace a license review. Create signed
 release tags only after final main CI, and independently verify draft assets
 before publication.
+
+## CI cache policy
+
+Full CI runs use a shared Cargo dependency and compilation cache
+for AMD64 and ARM64 builds.
+
+- Successful main branch builds populate the shared cache.
+- Pull requests may restore the cache but do not update it.
+- Documentation-only pull requests skip build environment setup,
+  application compilation and release packaging.
+- Release workflows disable compilation caching to verify clean
+  builds independently of previous CI results.
+
+The required `isolated` check must pass for both full and
+documentation-only pull requests.
