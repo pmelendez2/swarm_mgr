@@ -199,6 +199,48 @@ Verification references:
 - [Full main CI](https://github.com/pmelendez2/swarm_mgr/actions/runs/47179193457)
 - [Rust maintenance PR](https://github.com/pmelendez2/swarm_mgr/pull/23)
 
+### Artifact-aware CI performance
+
+The following measurements were recorded during GitHub Actions
+maintenance acceptance on December 3, 2026.
+
+| Component | Full PR | Full main |
+| --- | ---: | ---: |
+| Environment setup | 66 seconds | 52 seconds |
+| Application verification | 7 seconds | 6 seconds |
+| Architecture builds | 18 seconds | 18 seconds |
+| Artifact upload | 2 seconds | 1 second |
+| Complete verification job | 116 seconds | 94 seconds |
+| Artifact transfer job | 18 seconds | 7 seconds |
+| Required acceptance gate | 4 seconds | 5 seconds |
+| Combined job duration | 138 seconds | 106 seconds |
+
+Both executions restored the Cargo cache successfully.
+
+The preceding single-job main verification completed in
+100 seconds. Artifact-aware main verification completed
+in a combined 106 seconds while adding independent package
+transfer and required acceptance jobs.
+
+These are observed execution durations, not controlled benchmarks.
+Runner provisioning, package installation and cache availability
+affect performance. Combined job duration excludes scheduling
+delays between jobs.
+
+Both executions verified release packages before upload and
+after independent download. The uploaded artifact digest,
+GitHub artifact metadata and downloaded artifact digest matched
+within each execution. Both package checksums also matched.
+
+A non-blocking Node.js Buffer() deprecation warning was observed
+during artifact download. All integrity checks passed.
+
+Verification references:
+
+- [Full PR CI](https://github.com/pmelendez2/swarm_mgr/actions/runs/47181632873)
+- [Full main CI](https://github.com/pmelendez2/swarm_mgr/actions/runs/47182592873)
+- [Maintenance PR](https://github.com/pmelendez2/swarm_mgr/pull/24)
+
 ## Third-party notices
 
 Regenerate notices whenever Cargo.lock changes, including dependency
