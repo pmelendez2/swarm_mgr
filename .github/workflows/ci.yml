@@ -6,11 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  isolated:
+  verify:
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Classify changes
@@ -63,3 +65,42 @@ jobs:
       - name: Test installation lifecycle
         if: steps.plan.outputs.plan != 'docs'
         run: bash tests/test_install_lifecycle.sh
+
+      - name: Upload verified release packages
+        if: steps.plan.outputs.plan != 'docs'
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  artifact-transfer:
+    needs: verify
+    if: needs.verify.outputs.plan == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Verify downloaded release packages
+        run: bash scripts/check-release-artifacts.sh
+
+  isolated:
+    needs: [verify, artifact-transfer]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify required CI results
+        env:
+          PLAN: ${{ needs.verify.outputs.plan }}
+          VERIFY: ${{ needs.verify.result }}
+          TRANSFER: ${{ needs.artifact-transfer.result }}
+        run: bash scripts/check-ci-results.sh

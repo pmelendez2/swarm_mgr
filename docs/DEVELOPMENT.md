@@ -19,7 +19,7 @@ python3 scripts/generate-third-party-notices.py
 bash scripts/verify.sh
 bash scripts/build.sh all
 bash scripts/package-release.sh
-python3 scripts/check-package.py
+bash scripts/check-release-artifacts.sh
 bash tests/test_install_lifecycle.sh
 ```
 
@@ -69,8 +69,9 @@ for AMD64 and ARM64 builds.
 - Release workflows disable compilation caching to verify clean
   builds independently of previous CI results.
 
-The required `isolated` check must pass for both full and
-documentation-only pull requests and main pushes.
+The required `isolated` acceptance gate must pass for both full
+and documentation-only pull requests and main pushes. It evaluates
+the selected verification plan and upstream job results.
 
 ### Classification fallback
 
@@ -81,4 +82,134 @@ This includes missing previous commits, invalid commit
 references and empty change ranges.
 
 Release workflows always perform full uncached verification,
-independent of the documentation-only classification.
+independent of the documentation-only classification. Downloaded
+release packages are independently verified before draft creation.
+
+## Artifact-aware CI
+
+The CI workflow separates application verification, artifact transfer
+and required acceptance while preserving change-aware execution.
+
+### CI jobs
+
+| Job | Documentation-only plan | Full plan |
+| --- | --- | --- |
+| `verify` | Publication and static checks | Complete verification |
+| `artifact-transfer` | Skipped | Download and verify packages |
+| `isolated` | Required acceptance gate | Required acceptance gate |
+
+The `verify` job classifies changes and executes the applicable checks.
+Full verification includes application behavior, security, both
+architectures, release packages and isolated installation testing.
+
+Full verification uploads both release archives and their SHA-256
+checksum files. The independent `artifact-transfer` job downloads and
+verifies the four expected files.
+
+The `isolated` job remains the required branch protection check and
+evaluates upstream results even when verification fails or is skipped.
+
+### Required CI acceptance
+
+| Plan | Verification | Artifact transfer | Acceptance |
+| --- | --- | --- | --- |
+| Documentation | Success | Skipped | Pass |
+| Full | Success | Success | Pass |
+| All other combinations | Any | Any | Fail |
+
+Missing or invalid plans, failed verification and unexpected transfer
+results prevent successful required CI acceptance.
+
+The acceptance script consumes the PLAN, VERIFY and TRANSFER environment
+variables. For example, simulate successful documentation-only acceptance:
+
+    PLAN=docs VERIFY=success TRANSFER=skipped \
+        bash scripts/check-ci-results.sh
+
+Simulate successful full acceptance:
+
+    PLAN=full VERIFY=success TRANSFER=success \
+        bash scripts/check-ci-results.sh
+
+These commands exercise the acceptance logic only. They do not execute
+application builds or independently verify the actual CI results.
+
+Regression tests exercise 100 plan and job-result combinations,
+including failed, cancelled, skipped, missing and invalid values.
+
+### Release artifact verification
+
+After creating the release packages, execute:
+
+    bash scripts/check-release-artifacts.sh
+
+The verifier requires exactly four files: AMD64 and ARM64 release
+archives and their corresponding SHA-256 checksum files.
+
+It rejects missing or unexpected files, directories and symbolic links.
+It also validates archive contents, binary architecture and checksums.
+
+Keep downloaded releases and historical verification files outside
+the package output directory, `dist/`.
+
+Automated regression tests cover valid artifacts, corrupted archives,
+corrupted checksums, incorrect architecture, missing required contents
+and unexpected artifacts.
+
+### Verification scope
+
+Successful documentation-only acceptance confirms publication,
+security and static documentation checks. It does not indicate that
+application binaries were rebuilt.
+
+Documentation-only CI skips build environment setup, shell lint,
+application verification, architecture builds, packaging, installation
+lifecycle testing, artifact upload and independent artifact transfer.
+
+Full CI verifies packages before upload and after independent download.
+CI artifact transfer does not create or publish GitHub releases.
+
+Release workflows always use clean, uncached compilation environments
+and verify downloaded artifacts before creating a draft release.
+Native ARM64 runtime acceptance remains separate from cross-build
+verification.
+
+### Pre-upgrade CI performance
+
+The following measurements were recorded during Rust dependency
+maintenance acceptance on December 3, 2026, before introducing the
+separate verification, artifact transfer and required acceptance jobs.
+
+| Component | Full PR | Full main |
+| --- | ---: | ---: |
+| Environment setup | 30 seconds | 46 seconds |
+| Application verification | 15 seconds | 9 seconds |
+| Architecture builds | 33 seconds | 28 seconds |
+| Complete verification job | 95 seconds | 100 seconds |
+
+Both executions restored the Cargo cache successfully.
+
+These are observed execution durations, not controlled benchmarks.
+Runner provisioning, package installation and cache availability
+affect performance.
+
+Verification references:
+
+- [Full PR CI](https://github.com/pmelendez2/swarm_mgr/actions/runs/47178476389)
+- [Full main CI](https://github.com/pmelendez2/swarm_mgr/actions/runs/47179193457)
+- [Rust maintenance PR](https://github.com/pmelendez2/swarm_mgr/pull/23)
+
+## Third-party notices
+
+Regenerate notices whenever Cargo.lock changes, including dependency
+updates:
+
+    python3 scripts/generate-third-party-notices.py
+    python3 scripts/generate-third-party-notices.py --check
+
+Review the generated notices and run complete application verification
+before committing dependency changes:
+
+    bash scripts/verify.sh
+
+Automated notices and checks do not replace license review.
